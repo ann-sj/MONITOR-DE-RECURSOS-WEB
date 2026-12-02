@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor de recursos · Windows vs Linux</title>
+<style>
+  :root {
+    --fondo: #0f1420; --panel: #171e2e; --borde: #26304a; --texto: #e6eaf3;
+    --suave: #8b95ad; --win: #3b8eea; --lin: #f0883e; --ok: #3fb950; --mal: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Ubuntu, Arial, sans-serif; background: var(--fondo); color: var(--texto); }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--borde); display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 22px; margin: 0; }
+  h1 small { display: block; font-size: 13px; color: var(--suave); font-weight: 400; margin-top: 4px; }
+  .agregar { display: flex; gap: 8px; }
+  .agregar input { background: var(--panel); border: 1px solid var(--borde); color: var(--texto); padding: 8px 12px; border-radius: 8px; width: 260px; }
+  button { background: var(--win); color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button.quitar { background: transparent; color: var(--suave); padding: 2px 6px; font-size: 16px; }
+  main { padding: 20px 28px; display: grid; gap: 20px; }
+  .equipos { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+  .tarjeta { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 18px; border-top: 4px solid var(--color); }
+  .cabecera { display: flex; justify-content: space-between; align-items: start; margin-bottom: 14px; }
+  .cabecera h2 { margin: 0; font-size: 18px; }
+  .cabecera .so { color: var(--color); font-weight: 600; font-size: 14px; }
+  .cabecera .url { color: var(--suave); font-size: 12px; }
+  .estado { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: #1f3a2a; color: var(--ok); }
+  .estado.caido { background: #3a1f22; color: var(--mal); }
+  .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .num { background: var(--fondo); border-radius: 8px; padding: 10px 12px; }
+  .num .etq { font-size: 12px; color: var(--suave); }
+  .num .val { font-size: 24px; font-weight: 700; margin-top: 2px; }
+  .num .val small { font-size: 13px; color: var(--suave); font-weight: 400; }
+  .barra { height: 6px; background: var(--borde); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .barra div { height: 100%; background: var(--color); transition: width .5s; }
+  .nucleos { display: flex; gap: 3px; align-items: end; height: 46px; margin: 14px 0 4px; }
+  .nucleos div { flex: 1; background: var(--color); opacity: .8; border-radius: 2px 2px 0 0; min-height: 2px; transition: height .5s; }
+  .pie { font-size: 12px; color: var(--suave); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th { text-align: left; color: var(--suave); font-weight: 500; border-bottom: 1px solid var(--borde); padding: 4px; }
+  td { padding: 4px; border-bottom: 1px solid #1d2538; }
+  td.n, th.n { text-align: right; }
+  .graficos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  @media (max-width: 900px) { .graficos { grid-template-columns: 1fr; } }
+  .grafico { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 16px; }
+  .grafico h3 { margin: 0 0 4px; font-size: 15px; }
+  .leyenda { font-size: 12px; color: var(--suave); display: flex; gap: 14px; flex-wrap: wrap; }
+  .leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); margin-right: 5px; }
+  canvas { width: 100%; height: 200px; display: block; margin-top: 8px; }
+  footer { text-align: center; color: var(--suave); font-size: 12px; padding: 16px; }
+  footer a, header a { color: var(--win); }
+  .grabar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel);
+            border: 1px solid var(--borde); border-radius: 12px; padding: 12px 16px; }
+  .grabar b { margin-right: 6px; }
+  .grabar select, .grabar input { background: var(--fondo); border: 1px solid var(--borde); color: var(--texto);
+            padding: 7px 10px; border-radius: 8px; }
+  .grabar .rec { background: var(--mal); }
+  .grabar .estado-rec { font-size: 13px; color: var(--suave); margin-left: auto; }
+  .grabar .estado-rec.on { color: var(--mal); font-weight: 600; }
+  .grabar .estado-rec.on::before { content: "● "; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monitor de recursos en tiempo real
+    <small>Máquinas virtuales · Sistemas Operativos I · FICCT – UAGRM · <a href="/historial">Ver historial</a></small>
+  </h1>
+  <div class="agregar">
+    <input id="nuevaUrl" placeholder="Otro equipo: 192.168.100.20:5000">
+    <button onclick="agregarEquipo()">Agregar equipo</button>
+  </div>
+</header>
+
+<main>
+  <section class="grabar">
+    <b>Grabar en la base de datos</b>
+    <select id="g-esc" title="Escenario">
+      <option value="E0">E0 · Línea base</option><option value="E1" selected>E1 · Reposo</option>
+      <option value="E2">E2 · Navegador</option><option value="E3">E3 · Ofimática</option>
+      <option value="E4">E4 · Video</option><option value="E5">E5 · Carga intensa</option>
+    </select>
+    <input id="g-rep" type="number" min="1" value="1" style="width:70px" title="Repetición">
+    <select id="g-lugar" title="Dónde corre este monitor">
+      <option value="invitado">Dentro de la MV</option><option value="anfitrion">En el anfitrión</option>
+    </select>
+    <input id="g-mv" placeholder="MV medida (opcional)" style="width:170px">
+    <button id="g-boton" onclick="alternarGrabacion()">Iniciar grabación</button>
+    <span class="estado-rec" id="g-estado">sin grabar</span>
+  </section>
+  <section class="equipos" id="equipos"></section>
+  <section class="graficos">
+    <div class="grafico"><h3>Uso de CPU (%) · últimos 60 s</h3><div class="leyenda" id="ley-cpu"></div><canvas id="g-cpu"></canvas></div>
+    <div class="grafico"><h3>RAM usada (MB) · últimos 60 s</h3><div class="leyenda" id="ley-ram"></div><canvas id="g-ram"></canvas></div>
+    <div class="grafico"><h3>Disco: lectura + escritura (MB/s)</h3><div class="leyenda" id="ley-disco"></div><canvas id="g-disco"></canvas></div>
+    <div class="grafico"><h3>Procesos activos</h3><div class="leyenda" id="ley-proc"></div><canvas id="g-proc"></canvas></div>
+  </section>
+</main>
+<footer>Datos leídos con Python psutil cada segundo · API: /api/metricas · <a href="/historial">Historial guardado</a></footer>
+
+<script>
+const COLORES = ["#3b8eea", "#f0883e", "#a371f7", "#3fb950", "#db61a2"];
+const PUNTOS = 60;
+
+// Lista de equipos: "" = este mismo equipo. Se recuerdan en el navegador.
+let equipos = [""];
+try {
+  const guardados = JSON.parse(localStorage.getItem("equipos") || "null");
+  if (Array.isArray(guardados) && guardados.length) equipos = guardados;
+} catch (e) {}
+const historial = {};   // url -> {cpu:[], ram:[], disco:[], proc:[]}
+const ultimo = {};      // url -> última muestra (o null si no responde)
+
+function guardar() { try { localStorage.setItem("equipos", JSON.stringify(equipos)); } catch (e) {} }
+
+function normalizar(url) {
+  url = url.trim().replace(/\/+$/, "");
+  if (!url) return "";
+  if (!/^https?:\/\//.test(url)) url = "http://" + url;
+  if (!/:\d+$/.test(url)) url += ":5000";
+  return url;
+}
+
+function agregarEquipo() {
+  const caja = document.getElementById("nuevaUrl");
+  const url = normalizar(caja.value);
+  if (url && !equipos.includes(url) && equipos.length < COLORES.length) {
+    equipos.push(url); guardar(); dibujarTarjetas();
+  }
+  caja.value = "";
+}
+document.getElementById("nuevaUrl").addEventListener("keydown", e => { if (e.key === "Enter") agregarEquipo(); });
+
+function quitarEquipo(url) {
+  equipos = equipos.filter(u => u !== url);
+  if (!equipos.length) equipos = [""];
+  delete historial[url]; delete ultimo[url];
+  guardar(); dibujarTarjetas();
+}
+
+function idDe(url) { return "eq" + equipos.indexOf(url); }
+function colorDe(url) { return COLORES[equipos.indexOf(url) % COLORES.length]; }
+function nombreDe(url) {
+  const m = ultimo[url];
+  return m ? `${m.equipo} · ${m.so}` : (url || "Este equipo");
+}
+
+function dibujarTarjetas() {
+  const cont = document.getElementById("equipos");
+  cont.innerHTML = "";
+  equipos.forEach(url => {
+    const id = idDe(url);
+    const div = document.createElement("div");
+    div.className = "tarjeta"; div.id = id;
+    div.style.setProperty("--color", colorDe(url));
+    div.innerHTML = `
+      <div class="cabecera">
+        <div><h2 class="nombre">Conectando…</h2><div class="so"></div>
+             <div class="url">${url || "este equipo (" + location.host + ")"}</div></div>
+        <div><span class="estado">en línea</span>
+             ${url ? `<button class="quitar" title="Quitar" onclick="quitarEquipo('${url}')">×</button>` : ""}</div>
+      </div>
+      <div class="numeros">
+        <div class="num"><div class="etq">CPU</div><div class="val v-cpu">–</div><div class="barra"><div class="b-cpu" style="width:0"></div></div></div>
+        <div class="num"><div class="etq">RAM usada</div><div class="val v-ram">–</div><div class="barra"><div class="b-ram" style="width:0"></div></div></div>
+        <div class="num"><div class="etq">Procesos</div><div class="val v-proc">–</div></div>
+        <div class="num"><div class="etq">Disco lect. / escr.</div><div class="val v-disco">–</div></div>
+        <div class="num"><div class="etq">Red ↓ / ↑</div><div class="val v-red">–</div></div>
+        <div class="num"><div class="etq">Temperatura CPU</div><div class="val v-temp">–</div></div>
+      </div>
+      <div class="pie" style="margin-top:14px">Uso por núcleo</div>
+      <div class="nucleos" style="margin-top:4px"></div>
+      <div class="pie p-nucleos"></div>
+      <table><thead><tr><th>Proceso que más consume</th><th class="n">CPU %</th><th class="n">RAM MB</th></tr></thead><tbody class="top"></tbody></table>`;
+    cont.appendChild(div);
+  });
+}
+
+function actualizarTarjeta(url, m) {
+  const t = document.getElementById(idDe(url));
+  if (!t) return;
+  const est = t.querySelector(".estado");
+  if (!m) { est.textContent = "sin conexión"; est.classList.add("caido"); return; }
+  est.textContent = "en línea"; est.classList.remove("caido");
+  t.querySelector(".nombre").textContent = m.equipo;
+  t.querySelector(".so").textContent = m.so;
+  t.querySelector(".v-cpu").innerHTML = `${m.cpu_pct.toFixed(1)}<small> %</small>`;
+  t.querySelector(".b-cpu").style.width = m.cpu_pct + "%";
+  t.querySelector(".v-ram").innerHTML = `${(m.ram_usada_mb / 1024).toFixed(2)}<small> / ${(m.ram_total_mb / 1024).toFixed(1)} GB</small>`;
+  t.querySelector(".b-ram").style.width = m.ram_pct + "%";
+  t.querySelector(".v-proc").textContent = m.procesos;
+  t.querySelector(".v-disco").innerHTML = `${m.disco_lectura_mbs.toFixed(1)}<small> / ${m.disco_escritura_mbs.toFixed(1)} MB/s</small>`;
+  t.querySelector(".v-red").innerHTML = `${m.red_bajada_kbs.toFixed(0)}<small> / ${m.red_subida_kbs.toFixed(0)} KB/s</small>`;
+  t.querySelector(".v-temp").innerHTML = m.temperatura_c === null ? `<small>no disponible</small>` : `${m.temperatura_c}<small> °C</small>`;
+  t.querySelector(".nucleos").innerHTML = m.cpu_por_nucleo.map(v => `<div style="height:${Math.max(v, 2)}%" title="${v}%"></div>`).join("");
+  t.querySelector(".p-nucleos").textContent = `${m.nucleos} núcleos lógicos · encendido hace ${m.encendido_min} min · swap ${m.swap_usada_mb} MB`;
+  t.querySelector(".top").innerHTML = m.top_procesos.map(p =>
+    `<tr><td>${p.nombre.replace(/</g, "&lt;")}</td><td class="n">${p.cpu.toFixed(1)}</td><td class="n">${p.ram_mb.toFixed(0)}</td></tr>`).join("");
+}
+
+function agregarPunto(url, m) {
+  const h = historial[url] || (historial[url] = { cpu: [], ram: [], disco: [], proc: [] });
+  const vals = m ? { cpu: m.cpu_pct, ram: m.ram_usada_mb, disco: m.disco_lectura_mbs + m.disco_escritura_mbs, proc: m.procesos }
+                 : { cpu: null, ram: null, disco: null, proc: null };
+  for (const k in h) { h[k].push(vals[k]); if (h[k].length > PUNTOS) h[k].shift(); }
+}
+
+// Gráfico de líneas simple en canvas (sin librerías: funciona sin internet)
+function graficar(idCanvas, idLeyenda, clave, maxFijo) {
+  const c = document.getElementById(idCanvas);
+  const dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const ctx = c.getContext("2d"); ctx.scale(dpr, dpr);
+  const izq = 44, der = 8, arr = 8, abj = 20;
+  let max = maxFijo || 0;
+  if (!maxFijo) equipos.forEach(u => (historial[u]?.[clave] || []).forEach(v => { if (v !== null && v > max) max = v; }));
+  if (!maxFijo) max = max <= 0 ? 1 : max * 1.15;
+  ctx.font = "11px Segoe UI, Ubuntu, sans-serif"; ctx.fillStyle = "#8b95ad"; ctx.strokeStyle = "#26304a"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = arr + (H - arr - abj) * i / 4;
+    ctx.beginPath(); ctx.moveTo(izq, y); ctx.lineTo(W - der, y); ctx.stroke();
+    const v = max * (1 - i / 4);
+    ctx.fillText(v >= 100 ? v.toFixed(0) : v.toFixed(1), 4, y + 4);
+  }
+  ctx.fillText("-60 s", izq, H - 4); ctx.fillText("ahora", W - der - 30, H - 4);
+  const ley = [];
+  equipos.forEach(u => {
+    const serie = historial[u]?.[clave] || [];
+    const color = colorDe(u);
+    ley.push(`<span style="--c:${color}">${nombreDe(u)}</span>`);
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    let dibujando = false;
+    serie.forEach((v, i) => {
+      const x = izq + (W - izq - der) * (i + PUNTOS - serie.length) / (PUNTOS - 1);
+      if (v === null) { dibujando = false; return; }
+      const y = arr + (H - arr - abj) * (1 - Math.min(v / max, 1));
+      dibujando ? ctx.lineTo(x, y) : ctx.moveTo(x, y); dibujando = true;
+    });
+    ctx.stroke();
+  });
+  document.getElementById(idLeyenda).innerHTML = ley.join("");
+}
+
+async function leer(url) {
+  try {
+    const r = await fetch((url || "") + "/api/metricas", { cache: "no-store" });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+async function ciclo() {
+  const lista = [...equipos];
+  const datos = await Promise.all(lista.map(leer));
+  lista.forEach((url, i) => {
+    if (!equipos.includes(url)) return;
+    ultimo[url] = datos[i];
+    actualizarTarjeta(url, datos[i]);
+    agregarPunto(url, datos[i]);
+  });
+  graficar("g-cpu", "ley-cpu", "cpu", 100);
+  graficar("g-ram", "ley-ram", "ram");
+  graficar("g-disco", "ley-disco", "disco");
+  graficar("g-proc", "ley-proc", "proc");
+}
+
+// ---------- Grabación en la base de datos (solo de este equipo) ----------
+let grabando = null, inicioGrab = null;
+async function alternarGrabacion() {
+  const boton = document.getElementById("g-boton");
+  boton.disabled = true;
+  try {
+    if (!grabando) {
+      const cuerpo = { escenario: document.getElementById("g-esc").value,
+                       repeticion: document.getElementById("g-rep").value,
+                       lugar: document.getElementById("g-lugar").value,
+                       mv: document.getElementById("g-mv").value };
+      const r = await fetch("/api/grabacion/iniciar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      grabando = d.sesion_id; inicioGrab = Date.now();
+    } else {
+      const r = await fetch("/api/grabacion/detener", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      document.getElementById("g-estado").textContent =
+        `Sesión ${d.sesion.id} guardada: ${d.sesion.muestras} muestras · CPU ${d.sesion.cpu_prom ?? "–"} % · RAM ${d.sesion.ram_prom_mb ?? "–"} MB`;
+      grabando = null;
+      const rep = document.getElementById("g-rep"); rep.value = Number(rep.value) + 1;
+    }
+  } catch (e) { alert("No se pudo cambiar la grabación: " + e.message); }
+  boton.disabled = false;
+  pintarGrabacion();
+}
+function pintarGrabacion() {
+  const boton = document.getElementById("g-boton"), est = document.getElementById("g-estado");
+  boton.textContent = grabando ? "Detener grabación" : "Iniciar grabación";
+  boton.classList.toggle("rec", !!grabando);
+  est.classList.toggle("on", !!grabando);
+  if (grabando) {
+    const s = Math.round((Date.now() - inicioGrab) / 1000);
+    est.textContent = `Grabando sesión ${grabando} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+}
+async function revisarGrabacion() {
+  try {
+    const d = await (await fetch("/api/grabacion", { cache: "no-store" })).json();
+    if (d.grabando && !grabando) { grabando = d.sesion.id; inicioGrab = Date.parse(d.sesion.inicio.replace(" ", "T")) || Date.now(); }
+    if (!d.grabando && grabando) grabando = null;
+  } catch (e) {}
+  pintarGrabacion();
+}
+revisarGrabacion();
+setInterval(pintarGrabacion, 1000);
+
+dibujarTarjetas();
+ciclo();
+setInterval(ciclo, 1000);
+</script>
+</body>
+</html>

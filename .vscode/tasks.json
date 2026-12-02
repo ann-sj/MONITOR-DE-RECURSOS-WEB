@@ -1,0 +1,25 @@
+{
+  // Tareas: Terminal > Ejecutar tarea...
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Instalar dependencias",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} -m pip install -r requirements.txt",
+      "problemMatcher": []
+    },
+    {
+      "label": "Ejecutar pruebas",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} -m unittest discover -s tests -v",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Importar CSV de la carpeta resultados a la BD",
+      "type": "shell",
+      "command": "${command:python.interpreterPath} db.py --importar resultados",
+      "problemMatcher": []
+    }
+  ]
+}

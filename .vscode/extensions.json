@@ -1,0 +1,8 @@
+{
+  // VS Code ofrece instalar estas extensiones al abrir la carpeta
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.debugpy",
+    "qwtel.sqlite-viewer"
+  ]
+}

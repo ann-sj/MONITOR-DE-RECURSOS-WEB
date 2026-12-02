@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historial · Monitor de recursos</title>
+<style>
+  :root { --fondo:#0f1420; --panel:#171e2e; --borde:#26304a; --texto:#e6eaf3; --suave:#8b95ad;
+          --azul:#3b8eea; --nar:#f0883e; --ok:#3fb950; --mal:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Ubuntu, Arial, sans-serif; background: var(--fondo); color: var(--texto); }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 22px; margin: 0; } h1 small { display: block; font-size: 13px; color: var(--suave); font-weight: 400; margin-top: 4px; }
+  a { color: var(--azul); }
+  main { padding: 20px 28px; display: grid; gap: 20px; max-width: 1400px; margin: 0 auto; }
+  section { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 18px; overflow-x: auto; }
+  h2 { margin: 0 0 12px; font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; }
+  h2 small { color: var(--suave); font-weight: 400; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--suave); font-weight: 500; border-bottom: 1px solid var(--borde); padding: 6px; white-space: nowrap; }
+  td { padding: 6px; border-bottom: 1px solid #1d2538; white-space: nowrap; }
+  td.n, th.n { text-align: right; }
+  tr.fila { cursor: pointer; } tr.fila:hover { background: #1c2436; } tr.sel { background: #1f2a44; }
+  .etq { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #26304a; color: var(--suave); }
+  .etq.vivo { background: #3a1f22; color: var(--mal); }
+  button { background: transparent; color: var(--suave); border: 1px solid var(--borde); padding: 4px 10px; border-radius: 7px; cursor: pointer; font-size: 12px; }
+  button.peligro { color: var(--mal); border-color: #5a2a2e; }
+  .graficos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+  canvas { width: 100%; height: 220px; display: block; }
+  .vacio { color: var(--suave); font-size: 14px; }
+  .datos { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13px; color: var(--suave); }
+  .datos b { color: var(--texto); font-size: 16px; display: block; }
+  @media (max-width: 900px) { .graficos { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Historial guardado en la base de datos
+    <small>data/monitor.db · Sistemas Operativos I · FICCT – UAGRM</small></h1>
+  <a href="/">← Volver al dashboard</a>
+</header>
+<main>
+  <section>
+    <h2>Resumen por sistema y escenario <small>promedio de las repeticiones (vista v_resumen)</small></h2>
+    <div id="resumen" class="vacio">Cargando…</div>
+  </section>
+
+  <section>
+    <h2>Sesiones <small>clic en una fila para ver sus gráficas</small></h2>
+    <div id="sesiones" class="vacio">Cargando…</div>
+  </section>
+
+  <section id="detalle" hidden>
+    <h2><span id="d-titulo"></span> <span><button id="d-csv">Descargar CSV</button> <button class="peligro" id="d-borrar">Borrar sesión</button></span></h2>
+    <div class="datos" id="d-datos"></div>
+    <div class="graficos">
+      <div><div class="vacio">Uso de CPU (%)</div><canvas id="g-cpu"></canvas></div>
+      <div><div class="vacio">RAM usada (MB)</div><canvas id="g-ram"></canvas></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const fmt = (v, d = 1) => (v === null || v === undefined) ? "–" : Number(v).toFixed(d);
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let seleccion = null;
+
+function tabla(columnas, filas, alClic) {
+  if (!filas.length) return '<div class="vacio">Todavía no hay datos. Graba una sesión desde el dashboard o con registrar.py.</div>';
+  let h = "<table><thead><tr>" + columnas.map(c => `<th class="${c.n ? "n" : ""}">${c.t}</th>`).join("") + "</tr></thead><tbody>";
+  for (const f of filas) {
+    h += `<tr class="${alClic ? "fila" : ""} ${seleccion === f.id ? "sel" : ""}" ${alClic ? `data-id="${f.id}"` : ""}>` +
+         columnas.map(c => `<td class="${c.n ? "n" : ""}">${c.f ? c.f(f) : esc(f[c.k])}</td>`).join("") + "</tr>";
+  }
+  return h + "</tbody></table>";
+}
+
+async function cargar() {
+  const [resumen, sesiones] = await Promise.all([
+    fetch("/api/resumen", { cache: "no-store" }).then(r => r.json()),
+    fetch("/api/sesiones", { cache: "no-store" }).then(r => r.json())]);
+
+  document.getElementById("resumen").outerHTML = '<div id="resumen">' + tabla([
+    { t: "Escenario", k: "escenario" }, { t: "Sistema", k: "so" }, { t: "Lugar", k: "lugar" }, { t: "MV", k: "mv" },
+    { t: "Repeticiones", k: "repeticiones", n: 1 }, { t: "CPU %", n: 1, f: r => fmt(r.cpu_prom, 2) },
+    { t: "RAM MB", n: 1, f: r => fmt(r.ram_prom_mb, 0) }, { t: "Lectura MB/s", n: 1, f: r => fmt(r.lectura_prom_mbs, 2) },
+    { t: "Escritura MB/s", n: 1, f: r => fmt(r.escritura_prom_mbs, 2) }, { t: "Procesos", n: 1, f: r => fmt(r.procesos_prom, 0) },
+    { t: "CPU proceso %", n: 1, f: r => fmt(r.proceso_cpu_prom, 2) }], resumen) + "</div>";
+
+  const cont = document.getElementById("sesiones");
+  cont.outerHTML = '<div id="sesiones">' + tabla([
+    { t: "N.º", k: "id" }, { t: "Inicio", k: "inicio" },
+    { t: "Equipo", f: s => `${esc(s.equipo)}<div class="vacio" style="font-size:11px">${esc(s.so)}</div>` },
+    { t: "Lugar", k: "lugar" }, { t: "Escenario", k: "escenario" }, { t: "Rep.", k: "repeticion", n: 1 },
+    { t: "Origen", f: s => `<span class="etq ${s.fin ? "" : "vivo"}">${s.fin ? esc(s.origen) : "grabando"}</span>` },
+    { t: "Muestras", k: "muestras", n: 1 }, { t: "CPU % prom.", n: 1, f: s => fmt(s.cpu_prom, 2) },
+    { t: "CPU % máx.", n: 1, f: s => fmt(s.cpu_max, 1) }, { t: "RAM MB prom.", n: 1, f: s => fmt(s.ram_prom_mb, 0) },
+    { t: "Procesos", n: 1, f: s => fmt(s.procesos_prom, 0) }], sesiones, true) + "</div>";
+  document.querySelectorAll("tr.fila").forEach(tr => tr.onclick = () => verSesion(Number(tr.dataset.id)));
+}
+
+async function verSesion(id) {
+  seleccion = id;
+  document.querySelectorAll("tr.fila").forEach(tr => tr.classList.toggle("sel", Number(tr.dataset.id) === id));
+  const d = await (await fetch(`/api/sesiones/${id}`, { cache: "no-store" })).json();
+  const s = d.sesion, m = d.mediciones;
+  document.getElementById("detalle").hidden = false;
+  document.getElementById("d-titulo").textContent = `Sesión ${s.id} · ${s.escenario} rep. ${s.repeticion} · ${s.so} (${s.lugar})`;
+  document.getElementById("d-datos").innerHTML = [
+    ["Muestras", s.muestras], ["CPU promedio", fmt(s.cpu_prom, 2) + " %"], ["CPU máxima", fmt(s.cpu_max, 1) + " %"],
+    ["RAM promedio", fmt(s.ram_prom_mb, 0) + " MB"], ["RAM máxima", fmt(s.ram_max_mb, 0) + " MB"],
+    ["Procesos", fmt(s.procesos_prom, 0)], ["Inicio", esc(s.inicio)], ["Fin", esc(s.fin || "en curso")]]
+    .map(([a, b]) => `<div>${a}<b>${b}</b></div>`).join("");
+  document.getElementById("d-csv").onclick = () => location.href = `/api/sesiones/${id}/csv`;
+  document.getElementById("d-borrar").onclick = async () => {
+    if (!confirm(`¿Borrar la sesión ${id} y sus ${s.muestras} mediciones?`)) return;
+    const r = await fetch(`/api/sesiones/${id}`, { method: "DELETE" });
+    if (!r.ok) { alert((await r.json()).error); return; }
+    document.getElementById("detalle").hidden = true; seleccion = null; cargar();
+  };
+  graficar("g-cpu", m.map(x => x.cpu_pct), "#3b8eea", 100);
+  graficar("g-ram", m.map(x => x.ram_usada_mb), "#f0883e");
+}
+
+function graficar(id, serie, color, maxFijo) {
+  const c = document.getElementById(id), dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const ctx = c.getContext("2d"); ctx.scale(dpr, dpr);
+  const izq = 48, der = 8, arr = 8, abj = 22;
+  let max = maxFijo || Math.max(1, ...serie) * 1.15;
+  ctx.font = "11px Segoe UI, Ubuntu, sans-serif"; ctx.fillStyle = "#8b95ad"; ctx.strokeStyle = "#26304a"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = arr + (H - arr - abj) * i / 4;
+    ctx.beginPath(); ctx.moveTo(izq, y); ctx.lineTo(W - der, y); ctx.stroke();
+    ctx.fillText((max * (1 - i / 4)).toFixed(max >= 100 ? 0 : 1), 4, y + 4);
+  }
+  ctx.fillText("0 s", izq, H - 6); ctx.fillText(`${serie.length} s`, W - der - 34, H - 6);
+  if (serie.length < 2) return;
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+  serie.forEach((v, i) => {
+    const x = izq + (W - izq - der) * i / (serie.length - 1);
+    const y = arr + (H - arr - abj) * (1 - Math.min(v / max, 1));
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.stroke();
+}
+
+cargar();
+setInterval(() => { cargar(); if (seleccion) verSesion(seleccion); }, 5000);
+</script>
+</body>
+</html>

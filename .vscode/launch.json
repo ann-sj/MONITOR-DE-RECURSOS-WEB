@@ -1,0 +1,58 @@
+{
+  // Configuraciones de ejecución: menú "Ejecutar y depurar" (Ctrl+Shift+D) o F5
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "1. Monitor web (dashboard en localhost:5000)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/app.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "2. Registrar un escenario (dentro de la MV)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/registrar.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": ["--escenario", "${input:escenario}", "--segundos", "${input:segundos}", "--repeticion", "${input:repeticion}"]
+    },
+    {
+      "name": "3. Registrar en el anfitrión (mide VirtualBox)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/registrar.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": ["--escenario", "${input:escenario}", "--segundos", "${input:segundos}", "--repeticion", "${input:repeticion}",
+               "--lugar", "anfitrion", "--mv", "${input:mv}", "--proceso", "VirtualBoxVM"]
+    },
+    {
+      "name": "4. Resumen de la investigación",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/resumen.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "5. Ver sesiones guardadas en la BD",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/db.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": ["--sesiones", "--resumen"]
+    }
+  ],
+  "inputs": [
+    { "id": "escenario", "type": "pickString", "description": "Escenario",
+      "options": ["E0", "E1", "E2", "E3", "E4", "E5"], "default": "E1" },
+    { "id": "segundos", "type": "promptString", "description": "Duración en segundos", "default": "300" },
+    { "id": "repeticion", "type": "pickString", "description": "Repetición", "options": ["1", "2", "3"], "default": "1" },
+    { "id": "mv", "type": "pickString", "description": "Máquina virtual encendida", "options": ["Windows11", "Ubuntu", "Ninguna"], "default": "Windows11" }
+  ]
+}
