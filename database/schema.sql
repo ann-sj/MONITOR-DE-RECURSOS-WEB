@@ -1,12 +1,9 @@
--- =====================================================================
--- Base de datos del Monitor web de recursos (SQLite)
--- Proyecto: Monitor web en tiempo real para medir el consumo de recursos
---           de máquinas virtuales · Sistemas Operativos I · FICCT UAGRM
--- =====================================================================
+-- Base de datos del monitor (SQLite)
+-- No hace falta correrlo a mano, db.py lo ejecuta al conectar
 
 PRAGMA foreign_keys = ON;
 
--- Cada computadora o máquina virtual que se mide
+-- cada PC o MV que medimos
 CREATE TABLE IF NOT EXISTS equipos (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre          TEXT    NOT NULL,              -- nombre del equipo (hostname)
@@ -17,7 +14,7 @@ CREATE TABLE IF NOT EXISTS equipos (
     UNIQUE (nombre, so)
 );
 
--- Una sesión = una corrida de un escenario (E0..E5) con su repetición
+-- una sesion = una corrida de un escenario (E0..E5)
 CREATE TABLE IF NOT EXISTS sesiones (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     equipo_id       INTEGER NOT NULL REFERENCES equipos(id) ON DELETE CASCADE,
@@ -34,7 +31,7 @@ CREATE TABLE IF NOT EXISTS sesiones (
     fin             TEXT                           -- NULL mientras la sesión está en curso
 );
 
--- Una fila por segundo
+-- una fila por segundo
 CREATE TABLE IF NOT EXISTS mediciones (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     sesion_id            INTEGER NOT NULL REFERENCES sesiones(id) ON DELETE CASCADE,
@@ -56,7 +53,7 @@ CREATE TABLE IF NOT EXISTS mediciones (
 CREATE INDEX IF NOT EXISTS idx_mediciones_sesion ON mediciones (sesion_id);
 CREATE INDEX IF NOT EXISTS idx_sesiones_equipo   ON sesiones (equipo_id);
 
--- Resumen por sesión: promedios y máximos
+-- promedios y maximos de cada sesion
 CREATE VIEW IF NOT EXISTS v_sesiones AS
 SELECT  s.id, e.nombre AS equipo, e.so, s.lugar, s.escenario, s.repeticion, s.mv, s.proceso,
         s.origen, s.inicio, s.fin,
@@ -75,7 +72,7 @@ JOIN equipos e        ON e.id = s.equipo_id
 LEFT JOIN mediciones m ON m.sesion_id = s.id
 GROUP BY s.id;
 
--- Resumen para la investigación: promedio de las repeticiones por sistema y escenario
+-- promedio de las repeticiones, de aca sacamos las tablas del informe
 CREATE VIEW IF NOT EXISTS v_resumen AS
 SELECT  so, lugar, mv, escenario,
         COUNT(*)                                 AS repeticiones,

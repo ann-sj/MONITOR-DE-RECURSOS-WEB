@@ -1,16 +1,11 @@
 """
-db.py - Acceso a la base de datos SQLite del monitor.
+db.py - todo lo de la base SQLite (data/monitor.db, se crea sola con database/schema.sql)
 
-La base se crea sola la primera vez en data/monitor.db usando database/schema.sql.
-
-Uso desde la terminal:
+Desde la terminal:
     python db.py --crear                       crea la base (si no existe)
     python db.py --importar resultados         importa los CSV de una carpeta
     python db.py --resumen                     muestra los promedios por sistema y escenario
     python db.py --sesiones                    lista las sesiones guardadas
-
-Proyecto: Monitor web de recursos para máquinas virtuales
-Sistemas Operativos I - FICCT UAGRM
 """
 
 import argparse
@@ -27,19 +22,18 @@ CAMPOS_MEDICION = ["marca_tiempo", "cpu_pct", "ram_usada_mb", "ram_pct", "swap_u
                    "disco_lectura_mbs", "disco_escritura_mbs", "red_bajada_kbs",
                    "red_subida_kbs", "procesos", "temperatura_c",
                    "proceso_cpu_pct", "proceso_ram_mb"]
-# Campos que, si faltan, se guardan como 0 (los demás quedan en NULL)
+# si faltan van en 0; el resto queda NULL (ej. temperatura en Windows)
 CERO_SI_FALTA = {"swap_usada_mb", "disco_lectura_mbs", "disco_escritura_mbs",
                  "red_bajada_kbs", "red_subida_kbs"}
 
 
 def conectar(ruta=None):
-    """Abre la base (y la crea si no existe). Cada hilo debe usar su propia conexión."""
     ruta = ruta or RUTA_BD
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     con = sqlite3.connect(ruta, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA journal_mode = WAL")      # permite leer mientras otro hilo escribe
+    con.execute("PRAGMA journal_mode = WAL")      # sin esto salia "database is locked" al grabar y abrir el historial a la vez
     with open(RUTA_ESQUEMA, encoding="utf-8") as f:
         con.executescript(f.read())
     return con
@@ -47,7 +41,6 @@ def conectar(ruta=None):
 
 # ---------------------------------------------------------------- escritura
 def obtener_equipo(con, nombre, so, nucleos, ram_total_mb):
-    """Devuelve el id del equipo; lo registra si es nuevo."""
     con.execute("INSERT OR IGNORE INTO equipos (nombre, so, nucleos, ram_total_mb) VALUES (?, ?, ?, ?)",
                 (nombre, so, nucleos, ram_total_mb))
     fila = con.execute("SELECT id FROM equipos WHERE nombre = ? AND so = ?", (nombre, so)).fetchone()
@@ -114,8 +107,7 @@ def resumen(con):
 
 # ---------------------------------------------------------------- importación
 def importar_csv(con, ruta_csv):
-    """Importa un CSV generado por registrar.py como una sesión nueva. Devuelve (sesion_id, filas).
-    Si ese archivo ya se importó antes, no lo duplica y devuelve (sesion_existente, 0)."""
+    # si ese CSV ya se importo (se busca por nombre en notas) no se duplica y devuelve (id, 0)
     previa = con.execute("SELECT id FROM sesiones WHERE origen IN ('csv', 'registrar') AND notas = ?",
                          (os.path.basename(ruta_csv),)).fetchone()
     if previa:

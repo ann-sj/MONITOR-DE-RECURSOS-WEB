@@ -1,12 +1,9 @@
 """
-resumen.py - Calcula los promedios por sistema y escenario a partir de la
-base de datos (vista v_resumen) y los guarda en resumen.csv para abrirlos en
-Excel o LibreOffice Calc.
+resumen.py - promedios por sistema y escenario (vista v_resumen) -> resumen.csv
+para pasarlo a Excel y armar las tablas del informe.
 
-Uso:
-    python resumen.py                      usa lo que ya está en data/monitor.db
-    python resumen.py --importar resultados  primero importa los CSV de esa carpeta
-                                             (por ejemplo, los traídos desde otra MV)
+    python resumen.py
+    python resumen.py --importar resultados   (si trajimos CSV de otra MV)
 """
 
 import argparse

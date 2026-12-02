@@ -1,9 +1,7 @@
 """
-metricas.py - Lectura de recursos del sistema con psutil.
-Funciona igual en Windows y en Linux.
-
-Proyecto: Monitor web de recursos para máquinas virtuales
-Sistemas Operativos I - FICCT UAGRM
+metricas.py
+Aqui se leen los datos del sistema (CPU, RAM, disco, red, procesos) con psutil.
+Lo probamos en Windows 11 y en Ubuntu, funciona igual en los dos.
 """
 
 import platform
@@ -18,9 +16,9 @@ MB = 1024 * 1024
 
 
 def nombre_so():
-    """Devuelve un nombre legible del sistema operativo."""
     sistema = platform.system()
     if sistema == "Windows":
+        # Win11 sigue diciendo "release 10", hay que mirar el build (22000+ = Win11)
         version = platform.version()          # ej. 10.0.22631
         build = int(version.split(".")[-1]) if version.split(".")[-1].isdigit() else 0
         return "Windows 11" if build >= 22000 else f"Windows {platform.release()}"
@@ -34,7 +32,7 @@ def nombre_so():
 
 
 def leer_temperatura():
-    """Temperatura máxima de la CPU en °C. En Windows psutil no la ofrece: devuelve None."""
+    # en Windows y dentro de las MV no hay sensores -> None
     if not hasattr(psutil, "sensors_temperatures"):
         return None
     try:
@@ -51,8 +49,8 @@ def leer_temperatura():
 
 
 def leer_swap_mb():
-    """Swap usada en MB. En Windows psutil la lee con los contadores de rendimiento (PDH);
-    si están deshabilitados devuelve 0 en lugar de detener el monitor."""
+    # en una de nuestras PCs los contadores de rendimiento de Windows estaban
+    # desactivados y psutil tiraba error aca, por eso el try
     try:
         return round(psutil.swap_memory().used / MB)
     except Exception:
@@ -60,13 +58,13 @@ def leer_swap_mb():
 
 
 class Monitor:
-    """Toma una muestra por segundo en un hilo aparte y guarda el historial."""
+    # corre en un hilo aparte, una muestra por segundo
 
     def __init__(self, intervalo=1.0, historial=300):
         self.intervalo = intervalo
         self.historial = deque(maxlen=historial)
         self.ultima = None
-        self.al_tomar_muestra = None        # función opcional que recibe cada muestra (p. ej. guardar en la BD)
+        self.al_tomar_muestra = None        # app.py lo usa para guardar en la BD cuando se graba
         self._lock = threading.Lock()
         try:
             self._disco_prev = psutil.disk_io_counters()
@@ -77,8 +75,9 @@ class Monitor:
         self.equipo = socket.gethostname()
         self.so = nombre_so()
         self.nucleos = psutil.cpu_count(logical=True) or 1
-        psutil.cpu_percent(interval=None)                  # primera lectura de referencia
-        for p in psutil.process_iter():                     # preparar cpu_percent por proceso
+        # la primera llamada a cpu_percent siempre da 0.0, por eso se llama una vez antes
+        psutil.cpu_percent(interval=None)
+        for p in psutil.process_iter():
             try:
                 p.cpu_percent(None)
             except psutil.Error:
@@ -94,7 +93,7 @@ class Monitor:
             time.sleep(self.intervalo)
             try:
                 muestra = self.tomar_muestra()
-            except Exception as error:                      # nunca detener el monitor
+            except Exception as error:                      # si falla una lectura seguimos con la otra
                 print("Error al leer métricas:", error)
                 continue
             with self._lock:
@@ -130,7 +129,7 @@ class Monitor:
         swap_mb = leer_swap_mb()
         try:
             disco = psutil.disk_io_counters()
-        except Exception:                                   # contadores de disco deshabilitados
+        except Exception:
             disco = None
         red = psutil.net_io_counters()
         raiz = "C:\\" if platform.system() == "Windows" else "/"
@@ -153,7 +152,7 @@ class Monitor:
             "cpu_pct": psutil.cpu_percent(interval=None),
             "cpu_por_nucleo": psutil.cpu_percent(interval=None, percpu=True),
             "ram_total_mb": round(ram.total / MB),
-            # "usada" = total - disponible: comparable entre Windows y Linux
+            # total - disponible, porque Windows y Linux cuentan distinto la RAM "usada"
             "ram_usada_mb": round((ram.total - ram.available) / MB),
             "ram_pct": ram.percent,
             "swap_usada_mb": swap_mb,

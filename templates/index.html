@@ -205,7 +205,7 @@ function agregarPunto(url, m) {
   for (const k in h) { h[k].push(vals[k]); if (h[k].length > PUNTOS) h[k].shift(); }
 }
 
-// Gráfico de líneas simple en canvas (sin librerías: funciona sin internet)
+// graficos hechos a mano en canvas, sin Chart.js, porque las MV a veces no tenian internet
 function graficar(idCanvas, idLeyenda, clave, maxFijo) {
   const c = document.getElementById(idCanvas);
   const dpr = window.devicePixelRatio || 1;

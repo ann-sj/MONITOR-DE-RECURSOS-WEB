@@ -1,9 +1,6 @@
 """
-Pruebas automáticas del monitor y de la base de datos.
-
-Ejecutar desde la carpeta del proyecto:
+Pruebas del monitor y la BD
     python -m unittest discover -s tests -v
-En VS Code: panel "Pruebas" (ícono del matraz) -> Ejecutar todas.
 """
 import csv
 import os
@@ -14,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Cada ejecución de pruebas usa una base de datos temporal, nunca data/monitor.db
+# BD temporal para no ensuciar data/monitor.db con datos de prueba
 _TMP = tempfile.mkdtemp()
 os.environ["MONITOR_BD"] = os.path.join(_TMP, "prueba.db")
 

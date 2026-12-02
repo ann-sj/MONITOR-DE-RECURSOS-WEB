@@ -1,18 +1,13 @@
 """
-registrar.py - Guarda una muestra por segundo en la base de datos (data/monitor.db)
-y en un archivo CSV, para la investigación.
+registrar.py - graba un escenario: una muestra por segundo a la BD y a un CSV en resultados/
 
-Dentro de la máquina virtual (sistema invitado):
+Dentro de la MV:
     python registrar.py --escenario E1 --segundos 300 --repeticion 1
 
-En el equipo anfitrión, midiendo además el proceso de VirtualBox:
+En el anfitrion (mide tambien el proceso de VirtualBox):
     python registrar.py --escenario E1 --segundos 300 --repeticion 1 --lugar anfitrion --proceso VirtualBoxVM
 
-Escenarios: E0 Anfitrión sin MV (línea base) · E1 Reposo · E2 Navegador · E3 Ofimática
-            E4 Video · E5 Carga intensa
-
-Proyecto: Monitor web de recursos para máquinas virtuales
-Sistemas Operativos I - FICCT UAGRM
+E0 anfitrion sin MV, E1 reposo, E2 navegador, E3 ofimatica, E4 video, E5 carga
 """
 
 import argparse
@@ -36,7 +31,7 @@ PROMEDIAR = ["cpu_pct", "ram_usada_mb", "disco_lectura_mbs",
 
 
 class MedidorProceso:
-    """Suma CPU y RAM de los procesos cuyo nombre contiene el texto dado (p. ej. VirtualBoxVM)."""
+    # VirtualBox abre varios procesos, asi que se suman todos los que tengan ese nombre
 
     def __init__(self, nombre, nucleos):
         self.nombre = nombre.lower()
@@ -52,8 +47,8 @@ class MedidorProceso:
                     continue
                 vistos.add(p.pid)
                 if p.pid not in self.procesos:
-                    # Proceso nuevo: objeto propio (psutil reutiliza los de process_iter y el
-                    # monitor también los usa) y primera lectura de referencia
+                    # ojo: hay que crear un Process propio. Con el de process_iter el monitor
+                    # tambien lo lee y el cpu% salia casi siempre 0
                     propio = psutil.Process(p.pid)
                     propio.cpu_percent(None)
                     self.procesos[p.pid] = propio
@@ -84,7 +79,6 @@ def main():
     if medidor:
         medidor.medir()
 
-    # Base de datos: registra el equipo y abre una sesión nueva
     con = db.conectar()
     ram_total = round(psutil.virtual_memory().total / MB)
     equipo_id = db.obtener_equipo(con, monitor.equipo, monitor.so, monitor.nucleos, ram_total)
@@ -94,7 +88,7 @@ def main():
     so_archivo = so.replace(" ", "_").replace("/", "-")
     nombre = (f"resultados/{so_archivo}_{args.escenario}_rep{args.repeticion}_"
               f"{time.strftime('%Y%m%d_%H%M%S')}.csv")
-    # La sesión guarda el nombre del CSV para que resumen.py --importar no la duplique
+    # el nombre del csv va en notas, asi resumen.py --importar no lo duplica
     sesion_id = db.crear_sesion(con, equipo_id, args.escenario, args.repeticion, args.lugar,
                                 args.mv, args.proceso, "registrar", notas=os.path.basename(nombre))
 

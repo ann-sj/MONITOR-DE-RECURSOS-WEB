@@ -1,16 +1,10 @@
 """
-app.py - Servidor web del monitor de recursos.
+app.py - servidor Flask del monitor
 
-Uso:
-    python app.py            -> abre http://localhost:5000
-Otro equipo de la red puede verlo en http://<IP-de-este-equipo>:5000
+    python app.py   y abrir http://localhost:5000
+    desde otra PC de la red: http://<ip-de-esta-pc>:5000
 
-Páginas:
-    /            dashboard en tiempo real (con botón para grabar en la base de datos)
-    /historial   sesiones guardadas, resumen por escenario y gráficas de cada sesión
-
-Proyecto: Monitor web de recursos para máquinas virtuales
-Sistemas Operativos I - FICCT UAGRM
+/ = dashboard en vivo, /historial = lo que se grabo en la BD
 """
 import csv
 import glob
@@ -28,14 +22,13 @@ app = Flask(__name__)
 monitor = Monitor(intervalo=1.0, historial=300)
 
 # ------------------------------------------------------------------ grabación
-# La grabación desde el dashboard guarda cada muestra del monitor en la BD.
 _grabacion = {"sesion_id": None, "equipo_id": None}
 _lock_grabacion = threading.Lock()
 _con_hilo = threading.local()
 
 
 def _con():
-    """Una conexión por hilo (SQLite no comparte conexiones entre hilos)."""
+    # sqlite da error si se usa una conexion desde otro hilo, asi que cada hilo abre la suya
     if not hasattr(_con_hilo, "con"):
         _con_hilo.con = db.conectar()
     return _con_hilo.con
@@ -53,7 +46,8 @@ monitor.iniciar()
 
 
 def _cargar_ejemplos():
-    """Si la BD está vacía, importa las mediciones reales de datos_ejemplo/ para que el historial tenga datos."""
+    # si la BD esta vacia cargamos los CSV de datos_ejemplo/ (mediciones reales nuestras)
+    # para que el historial no salga vacio, sobre todo en Render
     carpeta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos_ejemplo")
     con = db.conectar()
     if not db.listar_sesiones(con):
@@ -67,7 +61,7 @@ _cargar_ejemplos()
 
 @app.after_request
 def permitir_otros_equipos(respuesta):
-    # Permite que el dashboard de otro equipo lea esta API (CORS)
+    # CORS: sin esto el dashboard no podia leer los datos de la MV desde el anfitrion
     respuesta.headers["Access-Control-Allow-Origin"] = "*"
     respuesta.headers["Access-Control-Allow-Headers"] = "Content-Type"
     return respuesta
@@ -185,6 +179,6 @@ def api_resumen():
 
 if __name__ == "__main__":
     print(f"Base de datos: {db.RUTA_BD}")
-    puerto = int(os.environ.get("PORT", 5000))   # PORT lo define el servicio de hosting
+    puerto = int(os.environ.get("PORT", 5000))   # Render pone su puerto en PORT
     print(f"Monitor iniciado en http://localhost:{puerto}  (Ctrl+C para detener)")
     app.run(host="0.0.0.0", port=puerto, debug=False, threaded=True)
