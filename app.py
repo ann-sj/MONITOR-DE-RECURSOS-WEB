@@ -47,7 +47,7 @@ monitor.iniciar()
 
 def _cargar_ejemplos():
     # si la BD esta vacia cargamos los CSV de datos_ejemplo/ (mediciones reales nuestras)
-    # para que el historial no salga vacio, sobre todo en Render
+    # para que el historial no salga vacio la primera vez
     carpeta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos_ejemplo")
     con = db.conectar()
     if not db.listar_sesiones(con):
@@ -179,6 +179,6 @@ def api_resumen():
 
 if __name__ == "__main__":
     print(f"Base de datos: {db.RUTA_BD}")
-    puerto = int(os.environ.get("PORT", 5000))   # Render pone su puerto en PORT
+    puerto = int(os.environ.get("PORT", 5000))   # por si el hosting define otro puerto
     print(f"Monitor iniciado en http://localhost:{puerto}  (Ctrl+C para detener)")
     app.run(host="0.0.0.0", port=puerto, debug=False, threaded=True)
